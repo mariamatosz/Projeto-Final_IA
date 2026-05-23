@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Adaline — Reconhecimento de Caracteres</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  background: #fff;
+  color: #111;
+  padding: 24px;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+h1 { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+p.sub { color: #666; font-size: 13px; margin-bottom: 24px; }
+
+/* tabs */
+.tabs { display: flex; gap: 0; border-bottom: 1px solid #ddd; margin-bottom: 24px; }
+.tab {
+  padding: 8px 18px;
+  border: none; background: none;
+  font-size: 13px; cursor: pointer; color: #666;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.tab.active { color: #111; border-bottom-color: #111; font-weight: 500; }
+
+.page { display: none; }
+.page.active { display: block; }
+
+/* layout */
+.cols { display: grid; grid-template-columns: 320px 1fr; gap: 32px; }
+@media (max-width: 700px) { .cols { grid-template-columns: 1fr; } }
+
+/* form elements */
+label { display: block; font-size: 13px; color: #444; margin-bottom: 5px; }
+select, input[type=file] {
+  width: 100%; padding: 7px 10px;
+  border: 1px solid #ccc; border-radius: 4px;
+  font-size: 13px; background: #fff;
+  margin-bottom: 14px;
+}
+select:focus, input:focus { outline: 2px solid #111; outline-offset: 1px; }
+
+input[type=range] {
+  width: 100%; margin-bottom: 4px;
+  accent-color: #111;
+}
+
+button {
+  padding: 8px 18px;
+  border: 1px solid #111; border-radius: 4px;
+  background: #111; color: #fff;
+  font-size: 13px; cursor: pointer;
+}
+button:hover { background: #333; }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+button.secondary {
+  background: #fff; color: #111;
+}
+button.secondary:hover { background: #f4f4f4; }
+
+/* preview */
+#upload-preview {
+  display: none;
+  max-width: 200px; max-height: 200px;
+  border: 1px solid #ddd; border-radius: 4px;
+  margin: 10px 0;
+}
+
+/* resultado */
+.result-box {
+  display: none;
+  border: 1px solid #ddd; border-radius: 6px;
+  padding: 20px;
+}
+.big-letter {
+  font-size: 80px; font-weight: 700;
+  line-height: 1; margin-bottom: 8px;
+}
+.section-title {
+  font-size: 12px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: .5px;
+  color: #888; margin: 16px 0 8px;
+}
+
+/* top5 */
+.top5 { display: flex; flex-direction: column; gap: 5px; }
+.top5-row { display: grid; grid-template-columns: 24px 1fr 60px; align-items: center; gap: 8px; }
+.top5-letter { font-weight: 700; font-size: 13px; }
+.top5-bar-bg { background: #eee; height: 6px; border-radius: 3px; overflow: hidden; }
+.top5-bar    { height: 100%; background: #111; border-radius: 3px; transition: width .4s; }
+.top5-val    { font-size: 12px; color: #666; text-align: right; }
+.top5-row.winner .top5-letter { color: #000; }
+.top5-row.winner .top5-bar    { background: #000; }
+
+/* pipeline */
+.pipeline { display: flex; flex-direction: column; gap: 0; }
+.pipe-row {
+  display: grid; grid-template-columns: 20px 1fr auto;
+  align-items: center; gap: 10px;
+  padding: 6px 0; border-bottom: 1px solid #f0f0f0; font-size: 12px;
+}
+.pipe-row:last-child { border-bottom: none; }
+.pipe-n { color: #aaa; font-size: 11px; }
+.pipe-detail { color: #666; }
+
+/* lms table */
+.lms-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.lms-table td { padding: 5px 8px; border-bottom: 1px solid #f0f0f0; }
+.lms-table .lbl { color: #666; width: 140px; }
+.lms-table .fml { color: #aaa; font-style: italic; }
+.lms-table .val { font-weight: 600; text-align: right; }
+
+/* weight cells */
+.weights { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.wcell {
+  border: 1px solid #ddd; border-radius: 4px;
+  padding: 6px 8px; min-width: 76px; font-size: 11px;
+}
+.wcell .wi  { color: #aaa; font-size: 10px; margin-bottom: 2px; }
+.wcell .wb  { color: #999; }
+.wcell .wa  { font-weight: 600; }
+.wcell .wd  { font-size: 10px; color: #22a; margin-top: 1px; }
+.wcell .wd.neg { color: #a22; }
+
+/* treino */
+.slider-group { margin-bottom: 18px; }
+.slider-group label { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.slider-group label span { font-weight: 600; }
+
+.train-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+.stat { border: 1px solid #ddd; border-radius: 4px; padding: 12px; text-align: center; }
+.stat .sv { font-size: 22px; font-weight: 700; }
+.stat .sl { font-size: 11px; color: #888; margin-top: 2px; }
+
+canvas#chart { width: 100%; height: 200px; display: block; border: 1px solid #ddd; border-radius: 4px; }
+
+/* teoria */
+.teoria h3 { font-size: 15px; margin: 24px 0 8px; }
+.teoria h3:first-child { margin-top: 0; }
+.teoria p { color: #444; line-height: 1.7; margin-bottom: 8px; font-size: 13px; }
+.formula {
+  background: #f7f7f7; border-left: 3px solid #111;
+  padding: 12px 16px; margin: 10px 0;
+  font-family: monospace; font-size: 13px;
+}
+.formula small { display: block; font-size: 11px; color: #888; margin-top: 4px; font-family: system-ui; font-style: italic; }
+
+ul.limitacoes { padding-left: 18px; }
+ul.limitacoes li { color: #444; font-size: 13px; line-height: 1.8; }
+
+/* exemplos */
+.ex-cell {
+  border: 1px solid #ddd; border-radius: 4px;
+  padding: 6px 8px; text-align: center;
+  cursor: pointer; transition: border-color .15s;
+  width: 88px;
+}
+.ex-cell:hover { border-color: #111; }
+.ex-cell img { width: 56px; height: 56px; display: block; margin: 0 auto 4px; }
+.ex-cell .ex-label { font-size: 10px; color: #888; line-height: 1.3; }
+
+/* msg */
+.msg { font-size: 12px; margin-top: 8px; padding: 7px 10px; border-radius: 4px; display: none; }
+.msg.err     { display: block; background: #fff0f0; border: 1px solid #fcc; color: #c00; }
+.msg.loading { display: block; background: #f5f5f5; border: 1px solid #ddd; color: #555; }
+
+/* progress */
+.progress-wrap { margin-top: 12px; display: none; }
+.progress-label { font-size: 12px; color: #666; margin-bottom: 4px; display: flex; justify-content: space-between; }
+.progress-bg { height: 4px; background: #eee; border-radius: 2px; overflow: hidden; }
+.progress-fill { height: 100%; background: #111; width: 0%; transition: width .1s; }
+
+hr { border: none; border-top: 1px solid #eee; margin: 16px 0; }
+</style>
+</head>
+<body>
+
+<h1>Adaline — Reconhecimento de Caracteres</h1>
+<p class="sub">Rede neural com 26 neurônios Adaline (One-vs-All) · Baseado em Oliveira &amp; Braga</p>
+
+<div class="tabs">
+  <button class="tab active" onclick="goTab('classificar')">Classificar</button>
+  <button class="tab" onclick="goTab('treinar')">Treinar</button>
+  <button class="tab" onclick="goTab('exemplos')">Exemplos</button>
+  <button class="tab" onclick="goTab('teoria')">Teoria</button>
+</div>
+
+<!-- ── CLASSIFICAR ── -->
+<div id="p-classificar" class="page active">
+  <div class="cols">
+
+    <!-- esquerda -->
+    <div>
+      <label for="input-file">Selecionar imagem</label>
+      <input type="file" id="input-file" accept="image/*" onchange="onFile(this)">
+
+      <img id="upload-preview">
+
+      <div style="margin-bottom: 8px; font-size: 12px; color: #888;">
+        Fontes recomendadas: Arial · Times New Roman · Calibri · Verdana · Courier
+      </div>
+
+      <button id="btn-clf" disabled onclick="predict()">Reconhecer</button>
+      <div class="msg" id="msg-clf"></div>
+    </div>
+
+    <!-- direita: resultado -->
+    <div>
+      <div id="no-result" style="color:#bbb; font-size:13px; padding-top:8px;">
+        Selecione uma imagem para iniciar.
+      </div>
+
+      <div class="result-box" id="result-box">
+
+        <div class="big-letter" id="res-letra">—</div>
+        <div style="font-size:13px; color:#444;">
+          Ativação: <strong id="res-at">—</strong>
+          <span style="color:#aaa; margin-left:8px; font-size:12px;">Σ(wᵢxᵢ) + b</span>
+        </div>
+
+        <div class="section-title">Top 5 neurônios</div>
+        <div class="top5" id="top5"></div>
+
+        <hr>
+        <div class="section-title">Pipeline de processamento</div>
+        <div class="pipeline" id="pipeline"></div>
+
+        <hr>
+        <div class="section-title">Regra Delta — neurônio vencedor</div>
+        <table class="lms-table">
+          <tr><td class="lbl">Soma ponderada</td><td class="fml">u = Σ(wᵢxᵢ) + b</td><td class="val" id="lms-u">—</td></tr>
+          <tr><td class="lbl">Saída desejada</td><td class="fml">d ∈ {+1, −1}</td><td class="val" id="lms-d">—</td></tr>
+          <tr><td class="lbl">Erro (δ)</td><td class="fml">d − u</td><td class="val" id="lms-e">—</td></tr>
+          <tr><td class="lbl">Erro quadrático</td><td class="fml">½(d − u)²</td><td class="val" id="lms-E">—</td></tr>
+          <tr><td class="lbl">Taxa aprendizado</td><td class="fml">η</td><td class="val" id="lms-eta">—</td></tr>
+          <tr><td class="lbl">Bias</td><td class="fml">b' = b + η·δ</td><td class="val" id="lms-b">—</td></tr>
+        </table>
+
+        <div class="section-title">Δ Pesos w[0..4]</div>
+        <div class="weights" id="weights"></div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── TREINAR ── -->
+<div id="p-treinar" class="page">
+  <div class="cols">
+    <div>
+      <div style="margin-bottom: 14px;">
+        <label for="inp-eta">Taxa de aprendizado (η)</label>
+        <input type="number" id="inp-eta" value="0.0005" min="0.00001" max="1" step="any"
+               style="width:100%; padding:7px 10px; border:1px solid #ccc; border-radius:4px; font-size:13px; margin-bottom:4px;">
+        <div style="font-size:11px; color:#aaa;">Sugerido: 0.0005 · Intervalo: 0.00001 – 1.0</div>
+      </div>
+
+      <div style="margin-bottom: 14px;">
+        <label for="inp-ep">Épocas</label>
+        <input type="number" id="inp-ep" value="150" min="10" max="1000" step="1"
+               style="width:100%; padding:7px 10px; border:1px solid #ccc; border-radius:4px; font-size:13px; margin-bottom:4px;">
+        <div style="font-size:11px; color:#aaa;">Sugerido: 150 · Intervalo: 10 – 1000</div>
+      </div>
+
+      <div style="margin-bottom: 18px;">
+        <label for="inp-tam">Tamanho da imagem de entrada</label>
+        <select id="inp-tam" style="width:100%; padding:7px 10px; border:1px solid #ccc; border-radius:4px; font-size:13px; margin-bottom:4px;">
+          <option value="10">10 × 10 (100 pixels)</option>
+          <option value="20" selected>20 × 20 (400 pixels) — padrão</option>
+          <option value="28">28 × 28 (784 pixels)</option>
+        </select>
+        <div style="font-size:11px; color:#aaa;">Afeta a vetorização e o tamanho dos pesos da rede</div>
+      </div>
+
+      <button id="btn-train" onclick="treinar()">Iniciar treinamento</button>
+      <div class="msg" id="msg-train"></div>
+
+      <div class="progress-wrap" id="prog-wrap">
+        <div class="progress-label">
+          <span>Treinando 26 neurônios...</span>
+          <span id="prog-pct">0%</span>
+        </div>
+        <div class="progress-bg"><div class="progress-fill" id="prog-fill"></div></div>
+      </div>
+    </div>
+
+    <div>
+      <div id="no-train" style="color:#bbb; font-size:13px; padding-top:8px;">
+        Configure e inicie o treinamento.
+      </div>
+
+      <div id="train-result" style="display:none;">
+        <div class="train-stats" id="train-stats"></div>
+        <div style="font-size:12px; color:#888; margin-bottom:6px;">Curva de erro por época (média dos 26 neurônios)</div>
+        <canvas id="chart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── EXEMPLOS ── -->
+<div id="p-exemplos" class="page">
+  <p style="color:#666; font-size:13px; margin-bottom:16px;">
+    Imagens geradas pela rede a partir das fontes disponíveis no sistema.
+    Clique em qualquer letra para usá-la diretamente no classificador.
+  </p>
+
+  <div id="ex-loading" style="color:#aaa; font-size:13px;">Carregando...</div>
+  <div id="ex-error"   style="color:#c00; font-size:13px; display:none;"></div>
+
+  <!-- filtros -->
+  <div id="ex-controls" style="display:none; margin-bottom:16px; display:none;">
+    <label style="display:inline; margin-right:8px;">Fonte:</label>
+    <select id="ex-fonte-sel" onchange="filtrarExemplos()" style="width:auto; display:inline; margin-bottom:0;"></select>
+    &nbsp;&nbsp;
+    <label style="display:inline; margin-right:8px;">Letra:</label>
+    <select id="ex-letra-sel" onchange="filtrarExemplos()" style="width:auto; display:inline; margin-bottom:0;">
+      <option value="">Todas</option>
+    </select>
+  </div>
+
+  <div id="ex-grid" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+</div>
+
+<!-- ── TEORIA ── -->
+<div id="p-teoria" class="page">
+  <div style="max-width: 640px;" class="teoria">
+
+    <h3>O que é o Adaline?</h3>
+    <p>
+      O modelo <strong>Adaline</strong> (ADAptive LInear NEuron) foi proposto por Widrow e Hoff.
+      Diferente do Perceptron, o erro é calculado sobre a <em>saída linear</em> (antes da função de ativação),
+      o que deu origem à regra delta — ancestral do back-propagation.
+    </p>
+
+    <h3>Matemática</h3>
+    <div class="formula">
+      u = Σᵢ wᵢxᵢ + b
+      <small>Soma ponderada (saída linear)</small>
+    </div>
+    <div class="formula">
+      E = ½ Σ(d − u)²
+      <small>Função de custo — soma dos erros quadráticos</small>
+    </div>
+    <div class="formula">
+      δ = d − u<br>
+      wᵢ(t+1) = wᵢ(t) + η · δ · xᵢ<br>
+      b(t+1)  = b(t)  + η · δ
+      <small>Regra Delta — atualização dos pesos proporcional ao erro</small>
+    </div>
+
+    <h3>Estratégia One-vs-All</h3>
+    <p>
+      26 neurônios independentes. Cada um é treinado para retornar <strong>+1</strong> para sua letra
+      e <strong>−1</strong> para todas as outras. Na classificação, vence o neurônio com maior ativação linear.
+    </p>
+
+    <h3>Pipeline da imagem</h3>
+    <div class="pipeline" style="border:1px solid #eee; border-radius:4px; padding:0 12px;">
+      <div class="pipe-row"><span class="pipe-n">1</span><span>Aquisição</span><span class="pipe-detail">PNG/JPG</span></div>
+      <div class="pipe-row"><span class="pipe-n">2</span><span>Escala de cinza</span><span class="pipe-detail">cv2.cvtColor</span></div>
+      <div class="pipe-row"><span class="pipe-n">3</span><span>Redimensionamento 50×50</span><span class="pipe-detail">cv2.resize</span></div>
+      <div class="pipe-row"><span class="pipe-n">4</span><span>Binarização</span><span class="pipe-detail">threshold → {0,1}</span></div>
+      <div class="pipe-row"><span class="pipe-n">5</span><span>Redimensionamento 20×20</span><span class="pipe-detail">entrada da rede</span></div>
+      <div class="pipe-row"><span class="pipe-n">6</span><span>Vetorização</span><span class="pipe-detail">flatten → 400 valores</span></div>
+    </div>
+
+    <h3>Limitações</h3>
+    <ul class="limitacoes">
+      <li>Só resolve problemas linearmente separáveis por neurônio.</li>
+      <li>Pode ocorrer conflito: mais de um neurônio retornando +1 para a mesma entrada.</li>
+      <li>Pesos aleatórios na inicialização — resultados não são reproduzíveis.</li>
+      <li>Generalização limitada para fontes não vistas no treino.</li>
+      <li>Superado por MLPs e CNNs para reconhecimento real.</li>
+    </ul>
+
+  </div>
+</div>
+
+<script>
+/* ── tabs ── */
+let exemplosDados = null;
+
+function goTab(name) {
+  ['classificar','treinar','exemplos','teoria'].forEach((t,i) => {
+    document.getElementById('p-'+t).classList.toggle('active', t===name);
+    document.querySelectorAll('.tab')[i].classList.toggle('active', t===name);
+  });
+  if (name === 'exemplos' && exemplosDados === null) carregarExemplos();
+}
+
+/* ── exemplos ── */
+async function carregarExemplos() {
+  try {
+    const res  = await fetch('/exemplos');
+    const data = await res.json();
+    exemplosDados = data;
+
+    document.getElementById('ex-loading').style.display = 'none';
+    document.getElementById('ex-controls').style.display = 'block';
+
+    // popular selects
+    const fSel = document.getElementById('ex-fonte-sel');
+    data.fontes.forEach(f => {
+      const opt = document.createElement('option');
+      opt.value = f; opt.textContent = f;
+      fSel.appendChild(opt);
+    });
+    const lSel = document.getElementById('ex-letra-sel');
+    [...data.letras].forEach(l => {
+      const opt = document.createElement('option');
+      opt.value = l; opt.textContent = l;
+      lSel.appendChild(opt);
+    });
+
+    filtrarExemplos();
+  } catch(e) {
+    document.getElementById('ex-loading').style.display = 'none';
+    const err = document.getElementById('ex-error');
+    err.style.display = 'block';
+    err.textContent = 'Erro ao carregar exemplos: ' + e.message;
+  }
+}
+
+function filtrarExemplos() {
+  const fonte  = document.getElementById('ex-fonte-sel').value;
+  const letra  = document.getElementById('ex-letra-sel').value;
+  const grid   = document.getElementById('ex-grid');
+  const data   = exemplosDados;
+  grid.innerHTML = '';
+
+  const fontesFiltro = fonte ? [fonte] : data.fontes;
+  const letrasFiltro = letra ? [letra] : [...data.letras];
+
+  fontesFiltro.forEach(f => {
+    letrasFiltro.forEach(l => {
+      const b64 = data.imagens[f][l];
+      const cell = document.createElement('div');
+      cell.className = 'ex-cell';
+      cell.title = `${l} — ${f}\nClique para classificar`;
+      cell.innerHTML = `
+        <img src="${b64}" alt="${l} ${f}">
+        <div class="ex-label">${l}<br>${f}</div>
+      `;
+      cell.onclick = () => usarExemplo(b64, l, f);
+      grid.appendChild(cell);
+    });
+  });
+}
+
+function usarExemplo(b64, letra, fonte) {
+  // converte base64 → File e joga no classificador
+  fetch(b64)
+    .then(r => r.blob())
+    .then(blob => {
+      const file = new File([blob], `${letra}_${fonte}.png`, {type:'image/png'});
+      uploadFile = file;
+      const prev = document.getElementById('upload-preview');
+      prev.src = b64;
+      prev.style.display = 'block';
+      document.getElementById('btn-clf').disabled = false;
+      document.getElementById('result-box').style.display = 'none';
+      document.getElementById('no-result').style.display = '';
+      setMsg('msg-clf', `Imagem carregada: ${letra} (${fonte}). Clique em Reconhecer.`, 'loading');
+      goTab('classificar');
+    });
+}
+
+/* ── upload ── */
+let uploadFile = null;
+function onFile(inp) {
+  uploadFile = inp.files[0];
+  if (!uploadFile) return;
+  const prev = document.getElementById('upload-preview');
+  prev.src = URL.createObjectURL(uploadFile);
+  prev.style.display = 'block';
+  document.getElementById('btn-clf').disabled = false;
+  document.getElementById('result-box').style.display = 'none';
+  document.getElementById('no-result').style.display = '';
+  setMsg('msg-clf','','');
+}
+
+/* ── predict ── */
+async function predict() {
+  if (!uploadFile) return;
+  setMsg('msg-clf','Processando...','loading');
+  document.getElementById('btn-clf').disabled = true;
+  const reader = new FileReader();
+  reader.onload = async e => {
+    try {
+      const res = await fetch('/predict', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({image: e.target.result})
+      });
+      const data = await res.json();
+      document.getElementById('btn-clf').disabled = false;
+      if (data.erro) { setMsg('msg-clf','Erro: '+data.erro,'err'); return; }
+      setMsg('msg-clf','','');
+      renderResult(data);
+    } catch(ex) {
+      document.getElementById('btn-clf').disabled = false;
+      setMsg('msg-clf','Erro de conexão.','err');
+    }
+  };
+  reader.readAsDataURL(uploadFile);
+}
+
+function renderResult(data) {
+  document.getElementById('no-result').style.display = 'none';
+  document.getElementById('result-box').style.display = 'block';
+
+  document.getElementById('res-letra').textContent = data.letra;
+  document.getElementById('res-at').textContent    = data.ativacao.toFixed(4);
+
+  // top5
+  const maxV = Math.max(...data.top5.map(([,v])=>v));
+  const minV = Math.min(...data.top5.map(([,v])=>v));
+  const rng  = maxV - minV || 1;
+  document.getElementById('top5').innerHTML = data.top5.map(([l,v]) => {
+    const pct = ((v-minV)/rng*100).toFixed(1);
+    const win = l===data.letra ? 'winner' : '';
+    return `<div class="top5-row ${win}">
+      <div class="top5-letter">${l}</div>
+      <div class="top5-bar-bg"><div class="top5-bar" style="width:${pct}%"></div></div>
+      <div class="top5-val">${v.toFixed(3)}</div>
+    </div>`;
+  }).join('');
+
+  // pipeline
+  const p = data.pipeline;
+  const steps = [
+    [1,'Aquisição',           p['1_aquisicao'].shape.join('×')+' px'],
+    [2,'Escala de cinza',     `[${p['2_cinza'].min}, ${p['2_cinza'].max}]`],
+    [3,'Redimensionamento',   p['3_redimensionamento'].shape.join('×')],
+    [4,'Binarização',         `{${p['4_binarizacao'].valores_unicos.join(', ')}}`],
+    [5,'Redim. final (rede)', p['5_redimensionamento_final'].shape.join('×')],
+    [6,'Vetorização',         `${p['6_vetor'].tamanho} elem · ${p['6_vetor'].pixels_ativos} ativos`],
+  ];
+  document.getElementById('pipeline').innerHTML = steps.map(([n,name,det]) =>
+    `<div class="pipe-row">
+      <span class="pipe-n">${n}</span>
+      <span>${name}</span>
+      <span class="pipe-detail">${det}</span>
+    </div>`
+  ).join('');
+
+  // lms
+  const lms = data.lms;
+  document.getElementById('lms-u').textContent   = lms.u;
+  document.getElementById('lms-d').textContent   = lms.d;
+  document.getElementById('lms-e').textContent   = lms.erro;
+  document.getElementById('lms-E').textContent   = lms.E;
+  document.getElementById('lms-eta').textContent = lms.eta;
+  document.getElementById('lms-b').textContent   = `${lms.b_antes} → ${lms.b_depois}`;
+
+  // weights
+  document.getElementById('weights').innerHTML = lms.w_antes.map((wb,i) => {
+    const wa = lms.w_depois[i];
+    const d  = wa - wb;
+    return `<div class="wcell">
+      <div class="wi">w[${i}]</div>
+      <div class="wb">${wb}</div>
+      <div class="wa">${wa}</div>
+      <div class="wd ${d<0?'neg':''}">${d>=0?'+':''}${d.toFixed(6)}</div>
+    </div>`;
+  }).join('');
+}
+
+/* ── treinar ── */
+async function treinar() {
+  const eta    = parseFloat(document.getElementById('inp-eta').value);
+  const epocas = parseInt(document.getElementById('inp-ep').value);
+  const tam    = parseInt(document.getElementById('inp-tam').value);
+
+  if (isNaN(eta) || eta < 0.00001 || eta > 1) {
+    setMsg('msg-train', 'Taxa de aprendizado deve estar entre 0.00001 e 1.0', 'err'); return;
+  }
+  if (isNaN(epocas) || epocas < 10 || epocas > 1000) {
+    setMsg('msg-train', 'Épocas deve estar entre 10 e 1000', 'err'); return;
+  }
+
+  document.getElementById('btn-train').disabled = true;
+  setMsg('msg-train', 'Treinando...', 'loading');
+
+  const pw = document.getElementById('prog-wrap');
+  const pf = document.getElementById('prog-fill');
+  const pp = document.getElementById('prog-pct');
+  pw.style.display = 'block';
+  let prog = 0;
+  const iv = setInterval(() => {
+    prog = Math.min(prog + 100/(epocas*0.12), 90);
+    pf.style.width = prog+'%';
+    pp.textContent = Math.round(prog)+'%';
+  }, 200);
+
+  try {
+    const res = await fetch('/treinar', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({eta, epocas, tamanho: tam})
+    });
+    const data = await res.json();
+    clearInterval(iv);
+    pf.style.width='100%'; pp.textContent='100%';
+    setTimeout(()=>{ pw.style.display='none'; pf.style.width='0%'; }, 500);
+    document.getElementById('btn-train').disabled = false;
+    if (data.erro) { setMsg('msg-train','Erro: '+data.erro,'err'); return; }
+    setMsg('msg-train','','');
+    renderTreino(data);
+  } catch(ex) {
+    clearInterval(iv);
+    pw.style.display='none';
+    document.getElementById('btn-train').disabled = false;
+    setMsg('msg-train','Erro de conexão.','err');
+  }
+}
+
+function renderTreino(data) {
+  document.getElementById('no-train').style.display = 'none';
+  document.getElementById('train-result').style.display = 'block';
+  const erros = data.historico_erro;
+  const ef = erros[erros.length-1];
+  const ei = erros[0];
+  document.getElementById('train-stats').innerHTML = [
+    [data.acuracia+'%', 'Acurácia'],
+    [data.epocas,       'Épocas'],
+    [data.eta,          'Eta (η)'],
+    [data.tempo_segundos+'s', 'Tempo'],
+    [ef.toFixed(4),     'Erro final'],
+    [((ei-ef)/ei*100).toFixed(1)+'%', 'Redução erro'],
+  ].map(([v,l])=>`<div class="stat"><div class="sv">${v}</div><div class="sl">${l}</div></div>`).join('');
+  drawChart(erros);
+}
+
+function drawChart(erros) {
+  const c  = document.getElementById('chart');
+  const W  = c.offsetWidth || 600;
+  const H  = 200;
+  c.width  = W; c.height = H;
+  const cx = c.getContext('2d');
+  const pad = {t:16,r:16,b:28,l:52};
+  const iW = W-pad.l-pad.r, iH = H-pad.t-pad.b;
+  const maxE = Math.max(...erros), minE = Math.min(...erros), rng = maxE-minE||1;
+
+  cx.clearRect(0,0,W,H);
+  cx.fillStyle='#fff'; cx.fillRect(0,0,W,H);
+
+  // grid
+  cx.strokeStyle='#f0f0f0'; cx.lineWidth=1;
+  for(let i=0;i<=4;i++){
+    const y=pad.t+(iH/4)*i;
+    cx.beginPath(); cx.moveTo(pad.l,y); cx.lineTo(pad.l+iW,y); cx.stroke();
+    cx.fillStyle='#aaa'; cx.font='10px system-ui'; cx.textAlign='right';
+    cx.fillText((maxE-(rng/4)*i).toFixed(2), pad.l-4, y+4);
+  }
+  // x labels
+  const xstep = Math.max(1,Math.floor(erros.length/6));
+  cx.textAlign='center';
+  for(let i=0;i<erros.length;i+=xstep){
+    const x=pad.l+(i/(erros.length-1))*iW;
+    cx.fillText(i+1, x, H-pad.b+14);
+  }
+  // area
+  cx.beginPath();
+  erros.forEach((e,i)=>{
+    const x=pad.l+(i/(erros.length-1))*iW;
+    const y=pad.t+(1-(e-minE)/rng)*iH;
+    i===0?cx.moveTo(x,y):cx.lineTo(x,y);
+  });
+  cx.lineTo(pad.l+iW,pad.t+iH); cx.lineTo(pad.l,pad.t+iH); cx.closePath();
+  cx.fillStyle='rgba(0,0,0,0.05)'; cx.fill();
+  // line
+  cx.beginPath(); cx.strokeStyle='#111'; cx.lineWidth=1.5;
+  erros.forEach((e,i)=>{
+    const x=pad.l+(i/(erros.length-1))*iW;
+    const y=pad.t+(1-(e-minE)/rng)*iH;
+    i===0?cx.moveTo(x,y):cx.lineTo(x,y);
+  });
+  cx.stroke();
+  // axes
+  cx.beginPath(); cx.strokeStyle='#ddd'; cx.lineWidth=1;
+  cx.moveTo(pad.l,pad.t); cx.lineTo(pad.l,pad.t+iH); cx.lineTo(pad.l+iW,pad.t+iH);
+  cx.stroke();
+}
+
+/* ── util ── */
+function setMsg(id, txt, type) {
+  const el = document.getElementById(id);
+  el.className = 'msg' + (type?' '+type:'');
+  el.textContent = txt;
+  if(!type) el.style.display='none';
+}
+</script>
+</body>
+</html>
